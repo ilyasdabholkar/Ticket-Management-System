@@ -282,3 +282,4 @@ None.
 
 - 2026-12-03: Report PDF options — Started On and QA Deployed On columns can be toggled (default on); optional Task description (from `tickets.description_text`, fetched under RLS, clipped to 1,200 chars) printed under each row. Column widths re-normalise to the visible columns. No DB change.
 - 2026-12-03: Reports page Application filter (All applications by default; uses get_effort_report p_application_id). Hidden on an application's own Reports tab.
+- 2026-12-03: Migration `20261203104416_report_started_on_first_effort` — report "Started On" is now the date of the first non-deleted effort log on the ticket (by anyone), returned as a date; blank when no effort is logged. `tickets.started_on` itself is unchanged.

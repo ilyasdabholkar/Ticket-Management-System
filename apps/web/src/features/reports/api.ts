@@ -17,6 +17,7 @@ export interface ReportRow {
   category: TicketCategory
   status: TicketStatus
   effort_minutes: number
+  /** Date (YYYY-MM-DD) of the first effort log on the ticket, by anyone. */
   started_on: string | null
   qa_deployed_on: string | null
   prod_deployed_on: string | null

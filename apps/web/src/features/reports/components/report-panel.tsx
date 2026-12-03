@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { useApplications } from '@/features/applications/hooks'
 import { useAuth } from '@/features/auth/auth-context'
 import { useUsers } from '@/features/users/hooks'
-import { formatDateTime } from '@/lib/dates'
+import { formatDate, formatDateTime } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
 import { getHeaderImageDataUrl, getTicketDescriptions, type ReportParams } from '../api'
 import { useEffortReport, useReportSettings } from '../hooks'
@@ -251,7 +251,7 @@ export function ReportPanel({ applicationId }: ReportPanelProps) {
                         <TableCell className="hidden lg:table-cell">{TICKET_CATEGORY_META[r.category].label}</TableCell>
                         <TableCell className="text-right tabular-nums">{formatEffort(r.effort_minutes)}</TableCell>
                         <TableCell><StatusBadge status={r.status} /></TableCell>
-                        {includeStarted && <TableCell className="hidden text-xs xl:table-cell">{formatDateTime(r.started_on)}</TableCell>}
+                        {includeStarted && <TableCell className="hidden text-xs xl:table-cell">{r.started_on ? formatDate(`${r.started_on}T00:00:00`) : '—'}</TableCell>}
                         {includeQa && <TableCell className="hidden text-xs xl:table-cell">{formatDateTime(r.qa_deployed_on)}</TableCell>}
                         {includeProduction && <TableCell className="hidden text-xs xl:table-cell">{formatDateTime(r.prod_deployed_on)}</TableCell>}
                         <TableCell className="hidden sm:table-cell">

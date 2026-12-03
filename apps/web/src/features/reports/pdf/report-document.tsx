@@ -100,7 +100,7 @@ function columns(includeProduction: boolean, o: ReportColumnOptions): Col[] {
     { label: 'Category', w: 8.5, on: true, value: (r) => TICKET_CATEGORY_META[r.category].label },
     { label: 'Efforts', w: 7, align: 'right', on: true, value: (r) => formatEffort(r.effort_minutes) },
     { label: 'Current Status', w: 9, on: true, value: (r) => TICKET_STATUS_LABELS[r.status] },
-    { label: 'Started On', w: 12, on: o.startedOn, value: (r) => ts(r.started_on) },
+    { label: 'Started On', w: 12, on: o.startedOn, value: (r) => (r.started_on ? day(r.started_on) : '—') },
     { label: 'QA Deployed On', w: 12, on: o.qaDeployedOn, value: (r) => ts(r.qa_deployed_on) },
     { label: 'Prod Status', w: 7.5, on: includeProduction, value: (r) => (r.status === 'prod_deployed' ? 'Deployed' : 'Not deployed') },
     { label: 'Prod Deployed On', w: 11, on: includeProduction, value: (r) => ts(r.prod_deployed_on) },
