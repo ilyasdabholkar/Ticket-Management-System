@@ -87,3 +87,14 @@ export async function getEffortReport(p: ReportParams): Promise<ReportRow[]> {
   if (error) throw error
   return (data ?? []).map((r) => ({ ...r, effort_minutes: Number(r.effort_minutes) }))
 }
+
+/** Plain-text descriptions (derived description_text) for the report's tickets, keyed by id. */
+export async function getTicketDescriptions(ids: string[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {}
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase.from('tickets').select('id, description_text').in('id', ids.slice(i, i + 200))
+    if (error) throw error
+    for (const t of data ?? []) if (t.description_text) out[t.id] = t.description_text
+  }
+  return out
+}

@@ -279,3 +279,6 @@ None.
 - **Attachments page (2026-11-09):** Workspace → Attachments lists every file on live tickets: search by name, filters for file type and uploader, 25 per page, Open (new tab) / Download (original name) via 5-minute signed URLs, and a link to the ticket. No DB change (existing RLS and storage policies).
 - **Board cards open on click (2026-11-09):** a click opens the ticket (Ctrl/Cmd+click opens a new tab); dragging still changes status (6px activation distance separates the two).
 - **Status changes restricted (2026-11-09, user request):** only an admin, the creator or the assignee can move a ticket between statuses (DB + UI). Fixed a NULL-comparison gap that let anyone move unassigned tickets in the first version.
+
+- 2026-12-03: Report PDF options — Started On and QA Deployed On columns can be toggled (default on); optional Task description (from `tickets.description_text`, fetched under RLS, clipped to 1,200 chars) printed under each row. Column widths re-normalise to the visible columns. No DB change.
+- 2026-12-03: Reports page Application filter (All applications by default; uses get_effort_report p_application_id). Hidden on an application's own Reports tab.

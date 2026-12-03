@@ -9,6 +9,9 @@ import type { ReportRow } from '../api'
 export interface ReportDocumentProps {
   rows: ReportRow[]
   includeProduction: boolean
+  options: ReportColumnOptions
+  /** Plain-text ticket descriptions keyed by ticket id (only when options.description). */
+  descriptions?: Record<string, string>
   employeeName: string
   employeeEmail: string
   start: string
@@ -68,8 +71,18 @@ const s = StyleSheet.create({
   right: { textAlign: 'right' },
   totalRow: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 },
   totalBox: { borderWidth: 0.75, borderColor: TEMPLATE.accentBar, paddingVertical: 4, paddingHorizontal: 8, fontFamily: 'Helvetica-Bold', fontSize: 9.5 },
+  desc: { paddingHorizontal: 3, paddingBottom: 4, paddingLeft: 10, fontSize: 7.5, color: '#4b5563' },
+  descLabel: { fontFamily: 'Helvetica-Bold', color: '#374151' },
   empty: { padding: 16, textAlign: 'center', color: '#6b7280' },
 })
+
+export interface ReportColumnOptions {
+  startedOn: boolean
+  qaDeployedOn: boolean
+  description: boolean
+}
+
+const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t)
 
 interface Col {
   label: string
@@ -78,27 +91,27 @@ interface Col {
   value: (r: ReportRow) => string
 }
 
-function columns(includeProduction: boolean): Col[] {
-  const base: Col[] = [
-    { label: 'Task ID', width: '8%', value: (r) => r.ticket_number },
-    { label: 'Task Title', width: includeProduction ? '18.5%' : '26%', value: (r) => r.title },
-    { label: 'Application', width: includeProduction ? '11%' : '13%', value: (r) => r.application_name ?? '—' },
-    { label: 'Category', width: includeProduction ? '8.5%' : '8%', value: (r) => TICKET_CATEGORY_META[r.category].label },
-    { label: 'Efforts', width: '7%', align: 'right', value: (r) => formatEffort(r.effort_minutes) },
-    { label: 'Current Status', width: '9%', value: (r) => TICKET_STATUS_LABELS[r.status] },
-    { label: 'Started On', width: includeProduction ? '11%' : '14.5%', value: (r) => ts(r.started_on) },
-    { label: 'QA Deployed On', width: includeProduction ? '11%' : '14.5%', value: (r) => ts(r.qa_deployed_on) },
+/** Columns with relative weights; widths are normalised to 100% for whichever columns are on. */
+function columns(includeProduction: boolean, o: ReportColumnOptions): Col[] {
+  const cols: (Omit<Col, 'width'> & { w: number; on: boolean })[] = [
+    { label: 'Task ID', w: 8, on: true, value: (r) => r.ticket_number },
+    { label: 'Task Title', w: 22, on: true, value: (r) => r.title },
+    { label: 'Application', w: 12, on: true, value: (r) => r.application_name ?? '—' },
+    { label: 'Category', w: 8.5, on: true, value: (r) => TICKET_CATEGORY_META[r.category].label },
+    { label: 'Efforts', w: 7, align: 'right', on: true, value: (r) => formatEffort(r.effort_minutes) },
+    { label: 'Current Status', w: 9, on: true, value: (r) => TICKET_STATUS_LABELS[r.status] },
+    { label: 'Started On', w: 12, on: o.startedOn, value: (r) => ts(r.started_on) },
+    { label: 'QA Deployed On', w: 12, on: o.qaDeployedOn, value: (r) => ts(r.qa_deployed_on) },
+    { label: 'Prod Status', w: 7.5, on: includeProduction, value: (r) => (r.status === 'prod_deployed' ? 'Deployed' : 'Not deployed') },
+    { label: 'Prod Deployed On', w: 11, on: includeProduction, value: (r) => ts(r.prod_deployed_on) },
   ]
-  if (!includeProduction) return base
-  return [
-    ...base,
-    { label: 'Prod Status', width: '7%', value: (r) => (r.status === 'prod_deployed' ? 'Deployed' : 'Not deployed') },
-    { label: 'Prod Deployed On', width: '9%', value: (r) => ts(r.prod_deployed_on) },
-  ]
+  const active = cols.filter((c) => c.on)
+  const sum = active.reduce((n, c) => n + c.w, 0)
+  return active.map(({ w, on: _on, ...c }) => ({ ...c, width: `${((w / sum) * 100).toFixed(2)}%` }))
 }
 
 export function ReportDocument(p: ReportDocumentProps) {
-  const cols = columns(p.includeProduction)
+  const cols = columns(p.includeProduction, p.options)
   const total = p.rows.reduce((sum, r) => sum + r.effort_minutes, 0)
   return (
     <Document title={`${p.reportTitle} - ${p.employeeName} - ${p.start} to ${p.end}`} author={p.companyName} creator="Ticket Management System">
@@ -127,10 +140,18 @@ export function ReportDocument(p: ReportDocumentProps) {
             <Text style={s.empty}>No tickets match this period.</Text>
           ) : (
             p.rows.map((r, i) => (
-              <View key={r.ticket_id} style={[s.row, i % 2 === 1 ? s.rowAlt : {}]} wrap={false}>
-                {cols.map((c) => (
-                  <Text key={c.label} style={[s.td, { width: c.width }, c.align === 'right' ? s.right : {}]}>{c.value(r)}</Text>
-                ))}
+              <View key={r.ticket_id} style={[s.row, { flexDirection: 'column' }, i % 2 === 1 ? s.rowAlt : {}]} wrap={false}>
+                <View style={{ flexDirection: 'row' }}>
+                  {cols.map((c) => (
+                    <Text key={c.label} style={[s.td, { width: c.width }, c.align === 'right' ? s.right : {}]}>{c.value(r)}</Text>
+                  ))}
+                </View>
+                {p.options.description && (
+                  <Text style={s.desc}>
+                    <Text style={s.descLabel}>Description: </Text>
+                    {clip(p.descriptions?.[r.ticket_id]?.trim() || 'Not provided', 1200)}
+                  </Text>
+                )}
               </View>
             ))
           )}

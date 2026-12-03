@@ -18,7 +18,7 @@ import { useAuth } from '@/features/auth/auth-context'
 import { useUsers } from '@/features/users/hooks'
 import { formatDateTime } from '@/lib/dates'
 import { errorMessage } from '@/lib/errors'
-import { getHeaderImageDataUrl, type ReportParams } from '../api'
+import { getHeaderImageDataUrl, getTicketDescriptions, type ReportParams } from '../api'
 import { useEffortReport, useReportSettings } from '../hooks'
 
 const monthStart = () => `${orgToday().slice(0, 8)}01`
@@ -40,6 +40,11 @@ export function ReportPanel({ applicationId }: ReportPanelProps) {
   const [start, setStart] = useState(monthStart())
   const [end, setEnd] = useState(orgToday())
   const [includeProduction, setIncludeProduction] = useState(false)
+  const [appFilter, setAppFilter] = useState<string>('all')
+  const effectiveAppId = applicationId ?? (appFilter === 'all' ? null : appFilter)
+  const [includeStarted, setIncludeStarted] = useState(true)
+  const [includeQa, setIncludeQa] = useState(true)
+  const [includeDescription, setIncludeDescription] = useState(false)
   const [params, setParams] = useState<ReportParams | null>(null)
   const [pdfBusy, setPdfBusy] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -53,27 +58,30 @@ export function ReportPanel({ applicationId }: ReportPanelProps) {
       : null
   const { data: rows, isFetching, isError, error, refetch } = useEffortReport(params)
   const employee = users?.find((u) => u.id === params?.userId)
-  const appName = applicationId ? apps?.find((a) => a.id === applicationId)?.name : null
+  const appName = params?.applicationId ? apps?.find((a) => a.id === params.applicationId)?.name : null
   const total = (rows ?? []).reduce((sum, r) => sum + r.effort_minutes, 0)
 
   const generate = () => {
     if (validationError) return toast.error(validationError)
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     setPreviewUrl(null)
-    setParams({ userId, start, end, applicationId: applicationId ?? null })
+    setParams({ userId, start, end, applicationId: effectiveAppId })
   }
 
   async function buildPdf(): Promise<Blob | null> {
     if (!rows || !params || !employee || !settings) return null
     setPdfBusy(true)
     try {
-      const [{ renderReportPdf }, headerImage] = await Promise.all([
+      const [{ renderReportPdf }, headerImage, descriptions] = await Promise.all([
         import('../pdf/report-document'),
         getHeaderImageDataUrl(settings.header_image_path),
+        includeDescription ? getTicketDescriptions(rows.map((r) => r.ticket_id)) : Promise.resolve(undefined),
       ])
       return await renderReportPdf({
         rows,
         includeProduction,
+        options: { startedOn: includeStarted, qaDeployedOn: includeQa, description: includeDescription },
+        descriptions,
         employeeName: employee.full_name,
         employeeEmail: employee.email,
         start: params.start,
@@ -116,7 +124,7 @@ export function ReportPanel({ applicationId }: ReportPanelProps) {
   return (
     <div className="space-y-4">
       <Card>
-        <CardContent className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))_auto] lg:items-end">
+        <CardContent className={applicationId ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(2,minmax(0,1fr))_auto] lg:items-end' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_repeat(2,minmax(0,1fr))_auto] lg:items-end'}>
           <div className="space-y-1.5">
             <Label htmlFor="rp-employee">Employee</Label>
             <Select value={userId || undefined} onValueChange={setUserId} disabled={!isAdmin}>
@@ -130,6 +138,22 @@ export function ReportPanel({ applicationId }: ReportPanelProps) {
               </SelectContent>
             </Select>
           </div>
+          {!applicationId && (
+            <div className="space-y-1.5">
+              <Label htmlFor="rp-app">Application</Label>
+              <Select value={appFilter} onValueChange={setAppFilter}>
+                <SelectTrigger id="rp-app" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All applications</SelectItem>
+                  {(apps ?? []).map((a) => (
+                    <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="rp-start">Start date</Label>
             <Input id="rp-start" type="date" value={start} max={end} onChange={(e) => setStart(e.target.value)} />
@@ -142,12 +166,27 @@ export function ReportPanel({ applicationId }: ReportPanelProps) {
             {isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />}
             Generate
           </Button>
-          <label className="flex items-center gap-2 text-sm sm:col-span-2 lg:col-span-4">
-            <Checkbox checked={includeProduction} onCheckedChange={(c) => setIncludeProduction(c === true)} />
-            Include production details (Prod status and Prod deployed timestamp)
-          </label>
+          <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm sm:col-span-2 lg:col-span-full">
+            <legend className="text-muted-foreground mb-1.5 text-xs font-medium">Include in the PDF</legend>
+            <label className="flex items-center gap-2">
+              <Checkbox checked={includeStarted} onCheckedChange={(c) => setIncludeStarted(c === true)} />
+              Started On
+            </label>
+            <label className="flex items-center gap-2">
+              <Checkbox checked={includeQa} onCheckedChange={(c) => setIncludeQa(c === true)} />
+              QA Deployed On
+            </label>
+            <label className="flex items-center gap-2">
+              <Checkbox checked={includeDescription} onCheckedChange={(c) => setIncludeDescription(c === true)} />
+              Task description
+            </label>
+            <label className="flex items-center gap-2">
+              <Checkbox checked={includeProduction} onCheckedChange={(c) => setIncludeProduction(c === true)} />
+              Production details (Prod status and Prod deployed timestamp)
+            </label>
+          </fieldset>
           {!isAdmin && !isEmployee && (
-            <p className="text-muted-foreground text-sm sm:col-span-2 lg:col-span-4">Reports are available for users with the Employee role.</p>
+            <p className="text-muted-foreground text-sm sm:col-span-2 lg:col-span-full">Reports are available for users with the Employee role.</p>
           )}
         </CardContent>
       </Card>
@@ -197,8 +236,8 @@ export function ReportPanel({ applicationId }: ReportPanelProps) {
                       <TableHead className="hidden lg:table-cell">Category</TableHead>
                       <TableHead className="text-right">Efforts</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead className="hidden xl:table-cell">Started</TableHead>
-                      <TableHead className="hidden xl:table-cell">QA deployed</TableHead>
+                      {includeStarted && <TableHead className="hidden xl:table-cell">Started</TableHead>}
+                      {includeQa && <TableHead className="hidden xl:table-cell">QA deployed</TableHead>}
                       {includeProduction && <TableHead className="hidden xl:table-cell">Prod deployed</TableHead>}
                       <TableHead className="hidden sm:table-cell">Included because</TableHead>
                     </TableRow>
@@ -212,8 +251,8 @@ export function ReportPanel({ applicationId }: ReportPanelProps) {
                         <TableCell className="hidden lg:table-cell">{TICKET_CATEGORY_META[r.category].label}</TableCell>
                         <TableCell className="text-right tabular-nums">{formatEffort(r.effort_minutes)}</TableCell>
                         <TableCell><StatusBadge status={r.status} /></TableCell>
-                        <TableCell className="hidden text-xs xl:table-cell">{formatDateTime(r.started_on)}</TableCell>
-                        <TableCell className="hidden text-xs xl:table-cell">{formatDateTime(r.qa_deployed_on)}</TableCell>
+                        {includeStarted && <TableCell className="hidden text-xs xl:table-cell">{formatDateTime(r.started_on)}</TableCell>}
+                        {includeQa && <TableCell className="hidden text-xs xl:table-cell">{formatDateTime(r.qa_deployed_on)}</TableCell>}
                         {includeProduction && <TableCell className="hidden text-xs xl:table-cell">{formatDateTime(r.prod_deployed_on)}</TableCell>}
                         <TableCell className="hidden sm:table-cell">
                           <span className="flex flex-wrap gap-1">
@@ -228,7 +267,7 @@ export function ReportPanel({ applicationId }: ReportPanelProps) {
                     <TableRow>
                       <TableCell colSpan={4} className="font-medium">Total effort</TableCell>
                       <TableCell className="text-right font-semibold tabular-nums">{formatEffort(total)}</TableCell>
-                      <TableCell colSpan={includeProduction ? 5 : 4} />
+                      <TableCell colSpan={2 + Number(includeStarted) + Number(includeQa) + Number(includeProduction)} />
                     </TableRow>
                   </TableFooter>
                 </Table>
